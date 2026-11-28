@@ -26,20 +26,21 @@ index 10757b7a..ef809c62 100644
    })
  }
 diff --git a/apps/desktop-host/src/index.ts b/apps/desktop-host/src/index.ts
-index 7664fb11..c5114f60 100644
+index 5e6fea21..44534985 100644
 --- a/apps/desktop-host/src/index.ts
 +++ b/apps/desktop-host/src/index.ts
-@@ -1,7 +1,8 @@
+@@ -1,8 +1,9 @@
  /** Launch the Desktop profile through the Web application and report its URL to Electron. */
  
--import { delimiter, join } from 'node:path'
-+import { join } from 'node:path'
+-import { delimiter, isAbsolute, join } from 'node:path'
++import { isAbsolute, join } from 'node:path'
+ import { parseArgs } from 'node:util'
  import { randomUUID } from 'node:crypto'
 +import { desktopPackageManagerEnvironment, exposeDesktopResourcesPath } from './node-environment.ts'
  import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
  import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
  import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
-@@ -19,6 +20,7 @@ import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication
+@@ -21,6 +22,7 @@ import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication
  import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
  
  async function main(): Promise<void> {
@@ -47,16 +48,16 @@ index 7664fb11..c5114f60 100644
    const runId = randomUUID() as PluginOperationRunId
    const authentication = receiveDesktopSecret(process)
    if (process.connected) process.send?.({ type: 'starting', runId }, (error) => {
-@@ -55,11 +57,7 @@ async function main(): Promise<void> {
+@@ -64,11 +66,7 @@ async function main(): Promise<void> {
        packageManager: {
          command: process.execPath,
-         args: ['--expose-internals', process.argv[5]],
+         args: ['--expose-internals', pnpm],
 -        env: {
 -          ELECTRON_RUN_AS_NODE: '1',
 -          DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
--          PATH: `${process.argv[6] ?? ''}${delimiter}${process.env.PATH ?? ''}`,
+-          PATH: `${nodeBin ?? ''}${delimiter}${process.env.PATH ?? ''}`,
 -        },
-+        env: desktopPackageManagerEnvironment(process.argv[6] ?? ''),
++        env: desktopPackageManagerEnvironment(nodeBin ?? ''),
        },
      }),
    })
@@ -286,7 +287,7 @@ index e06f95c7..d16c1648 100644
      handler(_request, response) { response.end('plugin route ready') } }))
    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-install',
 diff --git a/apps/desktop/src/host-process.ts b/apps/desktop/src/host-process.ts
-index b571b0d4..74bc7d81 100644
+index 3eac2403..be272304 100644
 --- a/apps/desktop/src/host-process.ts
 +++ b/apps/desktop/src/host-process.ts
 @@ -5,7 +5,7 @@ import { DesktopParentAuthentication } from './parent-authentication.ts'
@@ -297,8 +298,8 @@ index b571b0d4..74bc7d81 100644
 +import { desktopNodeEnvironment, type DesktopNodeRuntime } from './node-environment.ts'
  import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
  
- interface ReadyEvent {
-@@ -192,7 +192,7 @@ export class DesktopHostProcess {
+ /** The parts of a spawned Host process a {@link DesktopHostChannel} uses; a `ChildProcess` satisfies it. */
+@@ -235,13 +235,13 @@ export class DesktopHostProcess {
    }>()
  
    /**
@@ -306,27 +307,25 @@ index b571b0d4..74bc7d81 100644
 +   * @param node - Executable and startup mode for the child process.
     * @param runtimeDir - Immutable packages carried by the current application.
     * @param projectDir - Desktop plugin profile and child working directory.
-    * @param inspectPort - Optional loopback inspector port for workspace development.
-@@ -204,7 +204,7 @@ export class DesktopHostProcess {
-    * @param onPluginOperation - Optional diagnostic sink; malformed records are ignored without failing the Host.
+    * @param options - Launch configuration and listeners for this child.
     */
    constructor(
 -    private readonly node: string,
 +    private readonly node: DesktopNodeRuntime,
      private readonly runtimeDir: string,
      private readonly projectDir: string,
-     private readonly inspectPort?: number,
-@@ -224,7 +224,7 @@ export class DesktopHostProcess {
-   async start(): Promise<DesktopHostReady> {
+     private readonly options: DesktopHostProcessOptions = {},
+@@ -255,7 +255,7 @@ export class DesktopHostProcess {
      if (this.child !== undefined) return this.readyPromise
      const entry = join(this.runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
+     const { inspectPort, primaryRuntime, packageManager, frameReceiverPath, environment = process.env, channels = [] } = this.options
 -    const child = spawn(this.node, [
 +    const child = spawn(this.node.executable, [
        '--expose-internals',
-       ...(this.inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(this.inspectPort)}`]),
+       ...(inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(inspectPort)}`]),
        entry,
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index def908cf..6c70276a 100644
+index e04d964b..5b70faeb 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
 @@ -9,6 +9,7 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
@@ -337,16 +336,16 @@ index def908cf..6c70276a 100644
  import { fileURLToPath } from 'node:url'
  import {
    app,
-@@ -205,7 +206,7 @@ protocol.registerSchemesAsPrivileged([{
- 
+@@ -207,7 +208,7 @@ protocol.registerSchemesAsPrivileged([{
  interface RuntimeResources {
+   readonly frameReceiverPath: string
    readonly nodeBin: string
 -  readonly node: string
 +  readonly node: DesktopNodeRuntime
    readonly pnpm: string
    readonly dsh: string
  }
-@@ -213,9 +214,10 @@ interface RuntimeResources {
+@@ -215,9 +216,10 @@ interface RuntimeResources {
  function runtimeResources(): RuntimeResources {
    const development = !app.isPackaged
    const linuxPackage = !development && process.platform === 'linux'
@@ -456,7 +455,7 @@ index e6ef261d..17a6c18f 100644
 +  console.log('desktop pnpm: offline installation and Desktop Node package script passed')
  }
 diff --git a/apps/desktop/tests/host-process.spec.ts b/apps/desktop/tests/host-process.spec.ts
-index 943c48fb..b4edef2e 100644
+index 8bd4db0b..e42fc29f 100644
 --- a/apps/desktop/tests/host-process.spec.ts
 +++ b/apps/desktop/tests/host-process.spec.ts
 @@ -42,7 +42,8 @@ const server = createServer((request, response) => {
@@ -473,8 +472,8 @@ index 943c48fb..b4edef2e 100644
  function hostProcess(
    runtime: string, profile = runtime, onFailure?: (error: Error) => void, environment = process.env,
  ): DesktopHostProcess {
--  const host = new DesktopHostProcess(process.execPath, runtime, profile, undefined, environment, onFailure)
-+  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, profile, undefined, environment, onFailure)
+-  const host = new DesktopHostProcess(process.execPath, runtime, profile, { environment, onFailure })
++  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, profile, { environment, onFailure })
    hosts.push(host)
    return host
  }
@@ -482,30 +481,48 @@ index 943c48fb..b4edef2e 100644
      const journal = new OperationJournal(directory, { recordBytes: 4096, segmentBytes: 8192, queuedBytes: 8192 })
      onTestFinished(async () => { await journal.close() })
      const sink = vi.fn(value => journal.enqueue(JSON.stringify(value)))
--    const first = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
-+    const first = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, undefined, process.env,
-       undefined, undefined, undefined, undefined, sink)
+-    const first = new DesktopHostProcess(process.execPath, runtime, runtime, { onPluginOperation: sink })
++    const first = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, { onPluginOperation: sink })
      hosts.push(first)
      await first.start()
-@@ -186,7 +187,7 @@ ${HTTP_HOST}`)
+     await first.stop()
+@@ -185,7 +186,7 @@ ${HTTP_HOST}`)
      const warning = vi.spyOn(console, 'error').mockImplementation(() => {})
      try {
        const failure = vi.fn()
--      const second = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
-+      const second = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, undefined, process.env,
-         failure, undefined, undefined, undefined, () => { throw new Error('sink unavailable') })
+-      const second = new DesktopHostProcess(process.execPath, runtime, runtime, {
++      const second = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, {
+         onFailure: failure, onPluginOperation() { throw new Error('sink unavailable') },
+       })
        hosts.push(second)
-       await second.start()
-@@ -362,7 +363,7 @@ process.send({ type: 'starting', runId: randomUUID() })
-     const runtime = projectWithHost(HTTP_HOST.replace('runtime: process.argv[2]',
-       'pnpm: process.argv[5], nodeBin: process.argv[6], primaryRuntime: process.argv[4], runtime: process.argv[2]'))
-     const primaryRuntime = join(runtime, 'external-primary-runtime')
--    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
-+    const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, undefined, process.env,
-       undefined, primaryRuntime, { pnpm: join(runtime, 'pnpm.mjs'), nodeBin: join(runtime, 'bin') })
+@@ -249,7 +250,7 @@ ${HTTP_HOST}`)
+         }
+       },
+     }
+-    const host = new DesktopHostProcess(process.execPath, runtime, runtime, { channels: [channel] })
++    const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, { channels: [channel] })
      hosts.push(host)
-     const { url } = await host.start()
+     expect((await host.start()).url).toBe('http://127.0.0.1:3080/')
+     await host.stop(true)
+@@ -257,7 +258,7 @@ ${HTTP_HOST}`)
+     expect(stopping).toEqual([false, true])
+ 
+     const failing: DesktopHostChannel = { attach: (_child, link) => () => { link.fail(new Error('channel refused the Host')); return true } }
+-    const refused = new DesktopHostProcess(process.execPath, projectWithHost("process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })"),
++    const refused = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, projectWithHost("process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })"),
+       runtime, { channels: [failing] })
+     hosts.push(refused)
+     await expect(refused.start()).rejects.toThrow('channel refused the Host')
 @@ -403,7 +404,7 @@ process.send({ type: 'starting', runId: randomUUID() })
+       'receiverArgs: process.argv.slice(7), pnpm: process.argv[5], nodeBin: process.argv[6], primaryRuntime: process.argv[4], runtime: process.argv[2]'))
+     const primaryRuntime = join(runtime, 'external-primary-runtime')
+     const receiverPath = join(runtime, 'Desktop resources', 'frame-forwarding.node')
+-    const host = new DesktopHostProcess(process.execPath, runtime, runtime, {
++    const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, {
+       primaryRuntime, frameReceiverPath: receiverPath, packageManager: { pnpm: join(runtime, 'pnpm.mjs'), nodeBin: join(runtime, 'bin') },
+     })
+     hosts.push(host)
+@@ -447,7 +448,7 @@ process.send({ type: 'starting', runId: randomUUID() })
  
    it('settles teardown when the executable cannot be spawned', async () => {
      const runtime = projectWithHost()
@@ -514,15 +531,18 @@ index 943c48fb..b4edef2e 100644
      hosts.push(host)
      await expect(host.start()).rejects.toThrow()
      await host.stop()
-@@ -413,12 +414,18 @@ process.send({ type: 'starting', runId: randomUUID() })
+@@ -457,12 +458,20 @@ process.send({ type: 'starting', runId: randomUUID() })
      const runtime = projectWithHost()
      const profile = mkdtempSync(join(tmpdir(), 'desktop-external-profile-'))
      roots.push(profile)
 -    const host = hostProcess(runtime, profile, undefined, {
+-      ...process.env, NODE_OPTIONS: '--no-warnings', NODE_PATH: '/custom', NPM_CONFIG_REGISTRY: 'https://registry.example.test/',
 +    const resourcesPath = join(runtime, 'resources')
-+    const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node', resourcesPath }, runtime, profile, undefined, {
-       ...process.env, NODE_OPTIONS: '--no-warnings', NODE_PATH: '/custom', NPM_CONFIG_REGISTRY: 'https://registry.example.test/',
-+      ELECTRON_RUN_AS_NODE: '1',
++    const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node', resourcesPath }, runtime, profile, {
++      environment: {
++        ...process.env, NODE_OPTIONS: '--no-warnings', NODE_PATH: '/custom', NPM_CONFIG_REGISTRY: 'https://registry.example.test/',
++        ELECTRON_RUN_AS_NODE: '1',
++      },
      })
 +    hosts.push(host)
      const { url } = await host.start()
@@ -535,26 +555,26 @@ index 943c48fb..b4edef2e 100644
    })
  
    it.each([
-@@ -448,7 +455,7 @@ process.send({ type: 'starting', runId: randomUUID() })
+@@ -493,7 +502,7 @@ process.send({ type: 'starting', runId: randomUUID() })
  it.each([null, 'stable-account'])('carries Platform identity %s over private IPC and clears credentials on shutdown', async (userId) => {
    const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'", "process.send({ type: 'platform-session', session: { origin: 'https://platform.deepseek.com', userId: " + JSON.stringify(userId) + ", token: 'fixture-secret', embeddedPageDist: 'feat/test' } }); process.send({ type: 'ready'"))
    const changed = vi.fn()
--  const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
-+  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
+-  const host = new DesktopHostProcess(process.execPath, runtime, runtime, { onPlatformSession: changed })
++  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, { onPlatformSession: changed })
    hosts.push(host)
    await host.start()
    expect(changed).toHaveBeenCalledWith({ origin: 'https://platform.deepseek.com', userId, token: 'fixture-secret', embeddedPageDist: 'feat/test' })
-@@ -461,7 +468,7 @@ it.each([undefined, '', 7])('rejects malformed Platform account identity %s on p
+@@ -506,7 +515,7 @@ it.each([undefined, '', 7])('rejects malformed Platform account identity %s on p
    const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'",
      `process.send({ type: 'platform-session', session: ${JSON.stringify(session)} }); process.send({ type: 'ready'`))
    const changed = vi.fn()
--  const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
-+  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
+-  const host = new DesktopHostProcess(process.execPath, runtime, runtime, { onPlatformSession: changed })
++  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, { onPlatformSession: changed })
    hosts.push(host)
    await expect(host.start()).rejects.toThrow('invalid IPC event')
    expect(changed.mock.calls).toEqual([[null]])
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index fd03fdbe..87b1cf50 100644
+index 32e97148..447e3095 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
 @@ -5,6 +5,7 @@ import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
@@ -565,16 +585,16 @@ index fd03fdbe..87b1cf50 100644
  import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
  import { tmpdir } from 'node:os'
  import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
-@@ -178,7 +179,7 @@ const harness = await vi.hoisted(async () => {
+@@ -188,7 +189,7 @@ const harness = await vi.hoisted(async () => {
        return this.exited.promise
      })
      constructor(
 -      readonly node: string, readonly runtime: string, readonly profile: string,
 +      readonly node: DesktopNodeRuntime, readonly runtime: string, readonly profile: string,
-       readonly inspectPort?: number, readonly environment?: NodeJS.ProcessEnv, readonly onFailure?: (error: Error) => void,
-       readonly primaryRuntime?: string,
-       readonly packageManager?: { pnpm: string; nodeBin: string },
-@@ -536,9 +537,10 @@ describe('desktop main startup', () => {
+       readonly options: DesktopHostProcessOptions = {},
+     ) { hosts.push(this) }
+   }
+@@ -561,9 +562,10 @@ describe('desktop main startup', () => {
      await readyForUpdate()
      const host = harness.hosts[0]!
      const linuxPackage = packaged && platform === 'linux'
@@ -586,26 +606,26 @@ index fd03fdbe..87b1cf50 100644
 +        mode: 'node', resourcesPath: 'desktop-test-resources' }
 +      : { executable: process.execPath, mode: 'electron' })
      if (linuxPackage) expect(host.runtime).toBe(join('desktop-test-resources', 'dsh'))
-     expect(host.primaryRuntime).toBe(packaged
+     expect(host.options.primaryRuntime).toBe(packaged
        ? join('desktop-test-resources', 'runtime', 'primary-runtime') : 'test-primary-runtime')
-@@ -3198,7 +3200,7 @@ describe('desktop main startup', () => {
+@@ -3277,7 +3279,7 @@ describe('desktop main startup', () => {
      await Promise.all([retry, secondRetry, harness.navigated.promise])
      expect(harness.applyRelease).toHaveBeenCalledTimes(1)
      expect(harness.hosts[0]).toMatchObject({
 -      node: process.execPath,
 +      node: { executable: process.execPath, mode: 'electron' },
        runtime: join(harness.app.getAppPath(), 'dsh'),
-       primaryRuntime: join('desktop-test-resources', 'runtime', 'primary-runtime'),
-       profile: 'desktop-test-profile',
-@@ -3221,7 +3223,7 @@ describe('desktop main startup', () => {
-     harness.prepared.resolve()
+       options: {
+         primaryRuntime: join('desktop-test-resources', 'runtime', 'primary-runtime'),
+@@ -3304,7 +3306,7 @@ describe('desktop main startup', () => {
      await harness.hostStarted.promise
      const project = join(harness.app.getAppPath(), '.desktop-build', 'development', 'project')
--    expect(harness.hosts[0]).toMatchObject({ node: process.execPath, runtime: project,
-+    expect(harness.hosts[0]).toMatchObject({ node: { executable: process.execPath, mode: 'electron' }, runtime: project,
-       primaryRuntime: 'test-primary-runtime', profile: 'desktop-test-profile' })
-     expect(harness.applyRelease).toHaveBeenCalledOnce()
-     harness.hosts[0]!.ready.resolve()
+     expect(harness.hosts[0]).toMatchObject({
+-      node: process.execPath, runtime: project, profile: 'desktop-test-profile',
++      node: { executable: process.execPath, mode: 'electron' }, runtime: project, profile: 'desktop-test-profile',
+       options: {
+         primaryRuntime: 'test-primary-runtime',
+         frameReceiverPath: join(harness.app.getAppPath(), 'lib', 'native', 'win32-x64', 'frame-forwarding.node'),
 diff --git a/apps/desktop/tests/node-environment.spec.ts b/apps/desktop/tests/node-environment.spec.ts
 index 5050e4fb..9523d554 100644
 --- a/apps/desktop/tests/node-environment.spec.ts
@@ -645,18 +665,18 @@ index 5050e4fb..9523d554 100644
 +  })
 +})
 diff --git a/apps/desktop/tests/office-resources.e2e.ts b/apps/desktop/tests/office-resources.e2e.ts
-index acc45fbe..39b28fb7 100644
+index c279d853..7e13c11c 100644
 --- a/apps/desktop/tests/office-resources.e2e.ts
 +++ b/apps/desktop/tests/office-resources.e2e.ts
 @@ -68,7 +68,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop Host Office resources', (
        writeFileSync(join(paths.profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n')
        installSkillProbe(paths.profile)
        const primaryRuntime = mode === 'relative-source' ? 'runtime/primary-runtime' : join(runtime, 'primary-runtime')
--      host = new DesktopHostProcess(process.execPath, project, paths.profile, undefined,
-+      host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, project, paths.profile, undefined,
-         process.env, (error) => { failures.push(error) }, primaryRuntime)
+-      host = new DesktopHostProcess(process.execPath, project, paths.profile, {
++      host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, project, paths.profile, {
+         primaryRuntime, onFailure: (error) => { failures.push(error) },
+       })
        const { url, authenticationCookie: cookie } = await host.start()
-       const response = await fetch(url, { headers: { cookie }, redirect: 'manual' })
 diff --git a/apps/desktop/tests/prepared-runtime-smoke.spec.ts b/apps/desktop/tests/prepared-runtime-smoke.spec.ts
 index c4c840c0..f38ae120 100644
 --- a/apps/desktop/tests/prepared-runtime-smoke.spec.ts
@@ -670,6 +690,19 @@ index c4c840c0..f38ae120 100644
    const environment = vi.mocked(smokeDesktopRuntime).mock.calls[0]![3]
    expect(existsSync(environment.NARB_NATIVE_CACHE_DIR!)).toBe(false)
  })
+diff --git a/apps/desktop/tests/shared-texture-channel.spec.ts b/apps/desktop/tests/shared-texture-channel.spec.ts
+index 433d12a4..c80a3036 100644
+--- a/apps/desktop/tests/shared-texture-channel.spec.ts
++++ b/apps/desktop/tests/shared-texture-channel.spec.ts
+@@ -29,7 +29,7 @@ function hostWith(
+   mkdirSync(join(packageRoot, 'lib'), { recursive: true })
+   writeFileSync(join(packageRoot, 'package.json'), '{"name":"@deepseek-ai/dsh-desktop-host","type":"module"}\n')
+   writeFileSync(join(packageRoot, 'lib', 'index.js'), source)
+-  const host = new DesktopHostProcess(process.execPath, runtime, runtime, {
++  const host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, runtime, runtime, {
+     onFailure, channels: [createSharedTextureChannel(handle)],
+   })
+   hosts.push(host)
 diff --git a/apps/desktop/tests/smoke-runtime.spec.ts b/apps/desktop/tests/smoke-runtime.spec.ts
 index dc318c44..c0355a7c 100644
 --- a/apps/desktop/tests/smoke-runtime.spec.ts
@@ -684,15 +717,15 @@ index dc318c44..c0355a7c 100644
      '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
      '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
 diff --git a/apps/desktop/tests/welcome-flow.e2e.ts b/apps/desktop/tests/welcome-flow.e2e.ts
-index ff0e21f5..525de40b 100644
+index 1ef5d94d..7910d8a6 100644
 --- a/apps/desktop/tests/welcome-flow.e2e.ts
 +++ b/apps/desktop/tests/welcome-flow.e2e.ts
-@@ -87,7 +87,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
+@@ -88,7 +88,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
        let hostOrigin = ''
        const restart = async (): Promise<void> => {
          await host?.stop()
--        host = new DesktopHostProcess(process.execPath, project, paths.profile, undefined,
-+        host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, project, paths.profile, undefined,
-           process.env, undefined, join(root, 'runtime', 'primary-runtime'))
+-        host = new DesktopHostProcess(process.execPath, project, paths.profile, {
++        host = new DesktopHostProcess({ executable: process.execPath, mode: 'node' }, project, paths.profile, {
+           primaryRuntime: join(root, 'runtime', 'primary-runtime'),
+         })
          const { url, authenticationCookie } = await host.start()
-         hostOrigin = new URL(url).origin

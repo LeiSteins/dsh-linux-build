@@ -297,10 +297,10 @@ index d26e6a06..fa989ce2 100644
    const windows = target === 'win-x64'
    const platform = windows ? 'win32' : 'darwin'
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index 291ed084..8a22c614 100644
+index c90a1101..50923270 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -207,13 +207,16 @@ interface RuntimeResources {
+@@ -209,13 +209,16 @@ interface RuntimeResources {
  
  function runtimeResources(): RuntimeResources {
    const development = !app.isPackaged
@@ -316,9 +316,9 @@ index 291ed084..8a22c614 100644
    const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
 -    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
 +    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(linuxPackage ? process.resourcesPath : app.getAppPath(), 'dsh'))
-   return { node, nodeBin, pnpm, dsh }
- }
- 
+   const nativeRoot = development ? app.getAppPath() : join(process.resourcesPath, 'app.asar.unpacked')
+   const frameReceiverPath = join(nativeRoot, 'lib', 'native', `${process.platform}-${process.arch}`, 'frame-forwarding.node')
+   return { node, nodeBin, pnpm, dsh, frameReceiverPath }
 diff --git a/apps/desktop/tests/desktop-build-paths.spec.ts b/apps/desktop/tests/desktop-build-paths.spec.ts
 index f9891ebb..378cd5e3 100644
 --- a/apps/desktop/tests/desktop-build-paths.spec.ts
@@ -416,10 +416,10 @@ index 5d16769a..e6ef261d 100644
  assert.equal(typeof require('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
  console.log('desktop-node-script-ok')
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index e689f3e6..5be25147 100644
+index dda2a636..08f70620 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
-@@ -509,11 +509,19 @@ afterEach(async () => {
+@@ -534,11 +534,19 @@ afterEach(async () => {
  })
  
  describe('desktop main startup', () => {
@@ -438,9 +438,9 @@ index e689f3e6..5be25147 100644
 +      ? join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node')
 +      : process.execPath)
 +    if (linuxPackage) expect(host.runtime).toBe(join('desktop-test-resources', 'dsh'))
-     expect(host.primaryRuntime).toBe(packaged
+     expect(host.options.primaryRuntime).toBe(packaged
        ? join('desktop-test-resources', 'runtime', 'primary-runtime') : 'test-primary-runtime')
-     expect(host.packageManager).toMatchObject({
+     expect(host.options.packageManager).toMatchObject({
 diff --git a/apps/desktop/tests/prepare-package-set.spec.ts b/apps/desktop/tests/prepare-package-set.spec.ts
 index db9efee0..1985b1a9 100644
 --- a/apps/desktop/tests/prepare-package-set.spec.ts

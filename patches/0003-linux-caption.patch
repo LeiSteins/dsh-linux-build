@@ -114,10 +114,10 @@ index 00000000..8ccb7490
 +  }, { once: true })
 +}
 diff --git a/apps/desktop/src/ipc.ts b/apps/desktop/src/ipc.ts
-index 83ebe741..911681ca 100644
+index 974d4249..3552ed28 100644
 --- a/apps/desktop/src/ipc.ts
 +++ b/apps/desktop/src/ipc.ts
-@@ -42,6 +42,8 @@ export const DESKTOP_IPC = {
+@@ -43,6 +43,8 @@ export const DESKTOP_IPC = {
    updatesPresentation: 'dsh-desktop:updates-presentation',
    nativeThemeSet: 'dsh-desktop:native-theme-set',
    windowFullscreen: 'dsh-desktop:window-fullscreen',
@@ -125,7 +125,7 @@ index 83ebe741..911681ca 100644
 +  windowMaximized: 'dsh-desktop:window-maximized',
    windowsAppearance: 'dsh-desktop:windows-appearance',
    windowsMenu: 'dsh-desktop:windows-menu',
- } as const
+   sharedTexture: 'dsh-desktop:shared-texture',
 diff --git a/apps/desktop/src/locale.ts b/apps/desktop/src/locale.ts
 index ea261784..6ec83036 100644
 --- a/apps/desktop/src/locale.ts

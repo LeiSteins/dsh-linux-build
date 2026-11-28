@@ -71,7 +71,11 @@ patches=(
   0007-linux-host-environment.patch
 )
 for patch in "${patches[@]}"; do
-  if ! GIT_INDEX_FILE="$patch_index" git apply --cached "$repo/patches/$patch"; then
+  patch_path="$repo/patches/$patch"
+  if [[ -f "$repo/patches/$tag/$patch" ]]; then
+    patch_path="$repo/patches/$tag/$patch"
+  fi
+  if ! GIT_INDEX_FILE="$patch_index" git apply --cached "$patch_path"; then
     echo "Linux 补丁 $patch 需要同步至 $tag。" >&2
     exit 1
   fi
