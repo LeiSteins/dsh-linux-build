@@ -112,7 +112,12 @@ pnpm exec vitest run \
   apps/desktop/tests/welcome-window.spec.ts \
   apps/desktop/tests/pack-local-packages.spec.ts \
   packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
-pnpm run build:artifacts --profile local
+build_args=(--profile local)
+# Newer upstream releases require staged documentation before packing the DSH CLI.
+if jq -e '.scripts.build | split(" ") | index("--stage-dsh-docs") != null' package.json >/dev/null; then
+  build_args+=(--stage-dsh-docs)
+fi
+pnpm run build:artifacts "${build_args[@]}"
 if ! jq -e --arg title "$DSH_DESKTOP_LINUX_CLIENT_TITLE" \
   '.environment.DSH_CLIENT_TITLE == $title' .dsh-build/client-build-environment.json >/dev/null; then
   echo '构建记录缺少社区 Linux 客户端标题。' >&2

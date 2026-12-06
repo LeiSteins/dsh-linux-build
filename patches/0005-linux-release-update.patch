@@ -1,8 +1,8 @@
 diff --git a/apps/desktop/src/ipc.ts b/apps/desktop/src/ipc.ts
-index 3552ed28..c4c1055f 100644
+index bc0328306..509bf856b 100644
 --- a/apps/desktop/src/ipc.ts
 +++ b/apps/desktop/src/ipc.ts
-@@ -114,7 +114,7 @@ export interface DshDesktopProductApi {
+@@ -115,7 +115,7 @@ export interface DshDesktopProductApi {
     */
    readonly textures: SharedTextureClientExport
    readonly updates: {
@@ -13,7 +13,7 @@ index 3552ed28..c4c1055f 100644
      subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
 diff --git a/apps/desktop/src/linux-release-update.ts b/apps/desktop/src/linux-release-update.ts
 new file mode 100644
-index 00000000..4b8c2578
+index 000000000..4b8c2578a
 --- /dev/null
 +++ b/apps/desktop/src/linux-release-update.ts
 @@ -0,0 +1,236 @@
@@ -254,7 +254,7 @@ index 00000000..4b8c2578
 +  return official
 +}
 diff --git a/apps/desktop/src/locale.ts b/apps/desktop/src/locale.ts
-index 6ec83036..e19e1f97 100644
+index 6ec83036b..e19e1f971 100644
 --- a/apps/desktop/src/locale.ts
 +++ b/apps/desktop/src/locale.ts
 @@ -159,6 +159,7 @@ export const en = {
@@ -322,7 +322,7 @@ index 6ec83036..e19e1f97 100644
    installAndRestart: 'Instalar e reiniciar',
    later: 'Mais tarde',
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index a30a7c48..e04d964b 100644
+index 2f346e9da..5773f2fbb 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
 @@ -17,6 +17,7 @@ import {
@@ -341,14 +341,16 @@ index a30a7c48..e04d964b 100644
  
  const linuxProductName = process.platform === 'linux' && app.isPackaged ? process.env.DSH_DESKTOP_LINUX_CLIENT_TITLE : undefined
  const usesCustomCaption = process.platform === 'win32' || process.platform === 'linux'
-@@ -745,16 +747,21 @@ async function main(): Promise<void> {
+@@ -748,18 +750,23 @@ async function main(): Promise<void> {
    }
  
    const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
 +  const linuxCommunityBuild = !development && process.platform === 'linux'
 +    && typeof manifest === 'object' && manifest !== null
 +    && 'dshDesktopAppId' in manifest && manifest.dshDesktopAppId === 'io.github.leisteins.dshlinux'
-   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'))
+   const defaultChannel = typeof manifest === 'object' && manifest !== null
+     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
+   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
 -  const initialChannel = await channelSettings.load()
 -  let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
 -  channelState = {
@@ -371,7 +373,7 @@ index a30a7c48..e04d964b 100644
    let cachedBundledDshVersion: string | undefined
    const readBundledDshVersion = (): string =>
      cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
-@@ -813,14 +820,14 @@ async function main(): Promise<void> {
+@@ -818,14 +825,14 @@ async function main(): Promise<void> {
        }
        return true
      },
@@ -388,7 +390,7 @@ index a30a7c48..e04d964b 100644
    const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
      channelState = state
      for (const window of BrowserWindow.getAllWindows()) {
-@@ -1093,10 +1100,99 @@ async function main(): Promise<void> {
+@@ -1109,10 +1116,99 @@ async function main(): Promise<void> {
      return configurationPrompt
    }
  
@@ -488,7 +490,7 @@ index a30a7c48..e04d964b 100644
      if (channelState?.error !== undefined) {
        return showConfigurationError()
      }
-@@ -1237,7 +1333,7 @@ async function main(): Promise<void> {
+@@ -1253,7 +1349,7 @@ async function main(): Promise<void> {
  
    const automaticCheck = (): void => {
      if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
@@ -497,7 +499,7 @@ index a30a7c48..e04d964b 100644
    }
    powerMonitor.on('resume', automaticCheck)
    app.on('will-quit', () => {
-@@ -1621,6 +1717,7 @@ async function main(): Promise<void> {
+@@ -1637,6 +1733,7 @@ async function main(): Promise<void> {
    const finishQuit = (): void => {
      quitting = true
      shuttingDown = true
@@ -506,7 +508,7 @@ index a30a7c48..e04d964b 100644
      quitConfirmation.dispose()
      backgroundNotice?.dispose()
 diff --git a/apps/desktop/src/preload-app.ts b/apps/desktop/src/preload-app.ts
-index 2363b2f2..13c40cde 100644
+index d9658750a..c2557878c 100644
 --- a/apps/desktop/src/preload-app.ts
 +++ b/apps/desktop/src/preload-app.ts
 @@ -69,7 +69,7 @@ function createProductApi(): DshDesktopProductApi {
@@ -517,8 +519,8 @@ index 2363b2f2..13c40cde 100644
 +      ...(process.platform === 'linux' ? {} : { channels: {
          get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
          set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
-         subscribe(listener) {
-@@ -77,7 +77,7 @@ function createProductApi(): DshDesktopProductApi {
+         unlockNightly: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelUnlock) as Promise<DesktopChannelChangeResult>,
+@@ -78,7 +78,7 @@ function createProductApi(): DshDesktopProductApi {
            ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
            return () => { ipcRenderer.off(DESKTOP_IPC.updatesChannelChanged, handle) }
          },
@@ -529,7 +531,7 @@ index 2363b2f2..13c40cde 100644
        subscribe(listener) {
 diff --git a/apps/desktop/tests/linux-release-update.spec.ts b/apps/desktop/tests/linux-release-update.spec.ts
 new file mode 100644
-index 00000000..00e11450
+index 000000000..00e11450a
 --- /dev/null
 +++ b/apps/desktop/tests/linux-release-update.spec.ts
 @@ -0,0 +1,202 @@
@@ -736,7 +738,7 @@ index 00000000..00e11450
 +  expect(request).toHaveBeenCalledOnce()
 +})
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index d80065b5..32e97148 100644
+index d11fa2707..34ed80cad 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
 @@ -70,6 +70,7 @@ const harness = await vi.hoisted(async () => {
@@ -764,8 +766,8 @@ index d80065b5..32e97148 100644
      showItemInFolder: vi.fn(),
      protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
      applyRelease: vi.fn(() => { preparing.resolve(); return prepared.promise }),
-@@ -283,6 +285,8 @@ const harness = await vi.hoisted(async () => {
-     get policyBlocked() { return policyBlocked },
+@@ -284,6 +286,8 @@ const harness = await vi.hoisted(async () => {
+     packageChannel: undefined as string | undefined,
      get embeddedPolicy() { return embeddedPolicy },
      set embeddedPolicy(value: unknown) { embeddedPolicy = value },
 +    get linuxPackageType() { return linuxPackageType },
@@ -773,15 +775,15 @@ index d80065b5..32e97148 100644
      nextNavigation() { navigated = deferred(); return navigated.promise },
      nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
      deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
-@@ -316,6 +320,7 @@ const harness = await vi.hoisted(async () => {
-       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
+@@ -318,6 +322,7 @@ const harness = await vi.hoisted(async () => {
        policyBlocked = deferred()
+       harness.packageChannel = undefined
        embeddedPolicy = undefined
 +      linuxPackageType = undefined
        fileDrag.install.mockReset()
        fileDrag.dispose.mockReset().mockResolvedValue(undefined)
        platformDisposeDeferred = undefined
-@@ -339,6 +344,7 @@ vi.mock('electron', () => ({
+@@ -341,6 +346,7 @@ vi.mock('electron', () => ({
    WebContentsView: harness.FakeView,
    dialog: harness.dialog,
    shell: { openExternal: harness.openExternal, showItemInFolder: harness.showItemInFolder },
@@ -789,13 +791,14 @@ index d80065b5..32e97148 100644
    nativeTheme: harness.nativeTheme,
    ipcMain: {
      on: harness.ipcOn,
-@@ -367,7 +373,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
+@@ -369,8 +375,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
    const original = await importOriginal<typeof import('node:fs/promises')>()
    return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
      if (path === join('desktop-test-app', 'package.json')) {
--      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+-        dshDesktopUpdateChannel: harness.packageChannel }))
 +      return Promise.resolve(JSON.stringify({ dshDesktopAppId: harness.linuxPackageType === undefined ? 'com.deepseek.dsh' : 'io.github.leisteins.dshlinux',
-+        dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
++        dshMandatoryUpdatePolicy: harness.embeddedPolicy, dshDesktopUpdateChannel: harness.packageChannel }))
 +    }
 +    if (path === join('desktop-test-resources', 'app-update.yml') && harness.linuxPackageType !== undefined) {
 +      return Promise.resolve('provider: github\nowner: test-owner\nrepo: test-linux-build\n')
@@ -805,7 +808,7 @@ index d80065b5..32e97148 100644
      }
      return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
    }) }
-@@ -1849,6 +1862,64 @@ describe('desktop main startup', () => {
+@@ -1865,6 +1877,64 @@ describe('desktop main startup', () => {
      return host
    }
  
@@ -871,7 +874,7 @@ index d80065b5..32e97148 100644
      const host = await readyWorkspace()
      const window = harness.windows[0]!
 diff --git a/apps/desktop/tests/preload-app.spec.ts b/apps/desktop/tests/preload-app.spec.ts
-index 88b92b95..e2565159 100644
+index e216554b5..332dd821e 100644
 --- a/apps/desktop/tests/preload-app.spec.ts
 +++ b/apps/desktop/tests/preload-app.spec.ts
 @@ -315,14 +315,16 @@ it.each(['dsh-app://app/?next', 'dsh-app://app/#part', 'https://example.com/'])(
@@ -894,9 +897,24 @@ index 88b92b95..e2565159 100644
    const handler = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.updatesChannelChanged)?.[1] as
      (event: unknown, state: unknown) => void
    const state = { channel: 'stable', unlocked: false, changing: false }
-@@ -331,3 +333,13 @@ it('exposes channel choices and scoped subscriptions without exposing updater ob
-   dispose()
+@@ -332,14 +334,25 @@ it('exposes channel choices and scoped subscriptions without exposing updater ob
    expect(electron.ipcRenderer.off).toHaveBeenCalledWith(DESKTOP_IPC.updatesChannelChanged, handler)
+ })
+ 
+-
+ it('exposes nightly confirmation separately from public channel selection', async () => {
++  vi.stubGlobal('process', { ...process, platform: 'win32' })
+   vi.stubGlobal('location', new URL('dsh-app://app/'))
+   await import('../src/preload-app.ts')
+   const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+-  await api.updates.channels.set('develop')
+-  await api.updates.channels.unlockNightly()
++  const channels = api.updates.channels!
++  await channels.set('develop')
++  await channels.unlockNightly()
+   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+     [DESKTOP_IPC.updatesChannelSet, 'develop'], [DESKTOP_IPC.updatesChannelUnlock],
+   ])
  })
 +
 +it('offers the community check on Linux without exposing the upstream channel controls', async () => {

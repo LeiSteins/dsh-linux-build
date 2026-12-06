@@ -247,7 +247,7 @@ index d18d157e..00b6740e 100644
    writeClientBuildRecord,
  } from './client-build-environment.ts'
  import { aggregateBuildArgs, aggregateCheckArgs, contractSteps, libraryBuildSteps } from './compile-referenced-projects.ts'
-@@ -177,8 +175,7 @@ async function main(): Promise<number> {
+@@ -177,7 +175,6 @@ async function main(): Promise<number> {
      return runAggregate(name, gates, workers(gates))
    }
  
@@ -256,7 +256,6 @@ index d18d157e..00b6740e 100644
 +  const clientEnvironment = resolveRepositoryClientBuildEnvironment(root, process.env, profile)
    const environment = environmentOverlay(process.env, clientBuildProcessEnvironment(process.env, clientEnvironment))
    rmSync(resolve(root, CLIENT_BUILD_RECORD_PATH), { force: true })
-   const gates = buildGates(root, scope, environment, serial)
 diff --git a/scripts/client-build-environment.client.spec.ts b/scripts/client-build-environment.client.spec.ts
 index 43482848..0ff2166f 100644
 --- a/scripts/client-build-environment.client.spec.ts
