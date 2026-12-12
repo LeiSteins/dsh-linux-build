@@ -93,6 +93,7 @@ pnpm exec vitest run \
   scripts/client-build-environment.client.spec.ts \
   apps/desktop/tests/desktop-build-paths.spec.ts \
   apps/desktop/tests/runtime-preparation.spec.ts \
+  apps/desktop/tests/runtime-file-policy.spec.ts \
   apps/desktop/tests/prepare-package-set.spec.ts \
   apps/desktop/tests/retain-desktop-ci.spec.ts \
   apps/desktop/tests/main-startup.spec.ts \

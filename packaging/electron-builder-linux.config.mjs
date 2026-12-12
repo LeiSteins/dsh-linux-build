@@ -36,7 +36,7 @@ export default {
   extraMetadata: { ...config.extraMetadata, version, homepage, desktopName: `${executableName}.desktop` },
   // electron-builder embeds this provider in resources/app-update.yml even with --publish never.
   publish: [{ provider: 'github', owner, repo, publishAutoUpdate: false }],
-  linux: { ...config.linux, icon: join(root, 'linux-icons'), maintainer, syncDesktopName: true },
+  linux: { ...config.linux, executableName, icon: join(root, 'linux-icons'), maintainer, syncDesktopName: true },
   toolsets: { appimage: '1.0.3' },
   files: config.files.filter(entry => typeof entry === 'string'),
   extraResources: [

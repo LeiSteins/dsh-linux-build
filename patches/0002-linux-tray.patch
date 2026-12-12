@@ -2,14 +2,12 @@ diff --git a/apps/desktop/scripts/prepare-runtime.ts b/apps/desktop/scripts/prep
 index 84439078..4f9aac37 100644
 --- a/apps/desktop/scripts/prepare-runtime.ts
 +++ b/apps/desktop/scripts/prepare-runtime.ts
-@@ -7,6 +7,7 @@ import { join } from 'node:path'
+@@ -7,4 +7,5 @@ import { join } from 'node:path'
  import { parseArgs } from 'node:util'
  import { downloadArtifact } from '@electron/get'
  import extractZip from 'extract-zip'
 +import { lt } from 'semver'
  import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
- import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
- import { packagingStep } from './packaging-step.mjs'
 @@ -22,7 +23,9 @@ type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
  /** Extract Electron and return its Node version when it runs the Desktop Host. */
  async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string | undefined> {

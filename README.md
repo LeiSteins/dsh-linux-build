@@ -23,7 +23,7 @@ DeepSeek Harness 的 Linux amd64 和 arm64 桌面安装包，由社区维护。
 git clone https://github.com/LeiSteins/dsh-linux-build.git
 cd dsh-linux-build
 
-tag=dsh-v0.2.3-alpha.4
+tag=dsh-v0.3.0-alpha.1
 git clone --depth 1 --branch "$tag" https://github.com/deepseek-ai/deepseek-harness.git upstream
 ./scripts/build-linux.sh upstream "$tag" dist
 ```
